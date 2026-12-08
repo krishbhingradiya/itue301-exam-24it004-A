@@ -13,16 +13,16 @@ const formatDateDDMMYYYY = (dateValue) => {
   if (/^\d{2}\/\d{2}\/\d{4}$/.test(dateValue)) {
     return dateValue;
   }
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateValue));
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateValue));
   if (match) {
     const [, year, month, day] = match;
     return `${day}/${month}/${year}`;
   }
   const parsed = new Date(dateValue);
   if (Number.isNaN(parsed.getTime())) return String(dateValue);
-  const day = String(parsed.getDate()).padStart(2, '0');
-  const month = String(parsed.getMonth() + 1).padStart(2, '0');
-  const year = parsed.getFullYear();
+  const day = String(parsed.getUTCDate()).padStart(2, '0');
+  const month = String(parsed.getUTCMonth() + 1).padStart(2, '0');
+  const year = parsed.getUTCFullYear();
   return `${day}/${month}/${year}`;
 };
 

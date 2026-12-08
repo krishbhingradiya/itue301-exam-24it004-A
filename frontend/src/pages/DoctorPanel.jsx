@@ -4,7 +4,11 @@ import { Calendar, Clock, Loader2, Stethoscope, UserCheck } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import { apiRequest } from '../utils/api';
 
-const STATUS_CHOICES = ['booked', 'checked-in', 'in-consultation', 'completed', 'cancelled'];
+const VALID_NEXT_STATUS = {
+  booked: 'checked-in',
+  'checked-in': 'in-consultation',
+  'in-consultation': 'completed',
+};
 
 export default function DoctorPanel() {
   const { user, token, logout } = useContext(AuthContext);
@@ -26,13 +30,15 @@ export default function DoctorPanel() {
 
         const [doctorsRes, appointmentsRes] = await Promise.all([
           apiRequest('/doctors'),
-          apiRequest('/appointments/my', { token }),
+          apiRequest('/appointments/doctor', { token }),
         ]);
 
         if (!active) return;
 
         const ownProfile = (doctorsRes.doctors || []).find(
-          (doc) => doc.userId === user?.id
+          (doc) =>
+            (user?.doctorId && doc._id === user.doctorId) ||
+            doc.name === user?.name
         );
         setDoctorProfile(ownProfile || null);
         setAppointments(appointmentsRes.appointments || []);
@@ -55,7 +61,7 @@ export default function DoctorPanel() {
     return () => {
       active = false;
     };
-  }, [token, user?.id, logout, navigate]);
+  }, [token, user?.doctorId, user?.name, logout, navigate]);
 
   const handleToggleAvailability = async () => {
     if (!doctorProfile) return;
@@ -65,7 +71,7 @@ export default function DoctorPanel() {
       const data = await apiRequest(`/doctors/${doctorProfile._id}`, {
         method: 'PATCH',
         token,
-        body: { available: !doctorProfile.available },
+        body: { isAvailable: !doctorProfile.isAvailable },
       });
       setDoctorProfile(data.doctor);
     } catch (err) {
@@ -78,14 +84,14 @@ export default function DoctorPanel() {
     }
   };
 
-  const handleStatusChange = async (appointmentId, newStatus) => {
+  const handleAdvanceStatus = async (appointmentId, nextStatus) => {
     setError('');
     setUpdatingId(appointmentId);
     try {
       const data = await apiRequest(`/appointments/${appointmentId}/status`, {
         method: 'PATCH',
         token,
-        body: { status: newStatus },
+        body: { status: nextStatus },
       });
       const updated = data.appointment;
       setAppointments((prev) =>
@@ -108,7 +114,7 @@ export default function DoctorPanel() {
       <div className="page-header">
         <h1>Doctor Panel — Welcome, {user?.name || 'Doctor'}</h1>
         <p className="muted-text">
-          Manage your clinic availability and update patient appointment statuses.
+          Manage your clinic availability and advance patient appointments through consultation stages.
         </p>
       </div>
 
@@ -153,10 +159,10 @@ export default function DoctorPanel() {
                 <dd>
                   <span
                     className={`availability-badge ${
-                      doctorProfile?.available ? 'availability-yes' : 'availability-no'
+                      doctorProfile?.isAvailable ? 'availability-yes' : 'availability-no'
                     }`}
                   >
-                    {doctorProfile?.available ? 'Available' : 'Unavailable'}
+                    {doctorProfile?.isAvailable ? 'Available' : 'Unavailable'}
                   </span>
                 </dd>
               </div>
@@ -169,7 +175,7 @@ export default function DoctorPanel() {
                   className="btn btn-outline btn-full"
                   onClick={handleToggleAvailability}
                 >
-                  {doctorProfile.available ? 'Mark as Unavailable' : 'Mark as Available'}
+                  {doctorProfile.isAvailable ? 'Mark as Unavailable' : 'Mark as Available'}
                 </button>
               </div>
             )}
@@ -185,43 +191,48 @@ export default function DoctorPanel() {
               <p className="muted-text">No appointments assigned yet.</p>
             ) : (
               <div className="queue-list">
-                {appointments.map((item) => (
-                  <div key={item._id} className="queue-item">
-                    <div className="queue-main">
-                      <div className="queue-title">
-                        <strong>{item.appointmentNo}</strong>
-                        <span>• {item.patientId?.name || 'Patient'}</span>
-                        {item.visitType === 'video' && <span className="tag-video">VIDEO</span>}
+                {appointments.map((item) => {
+                  const nextStatus = VALID_NEXT_STATUS[item.status];
+                  return (
+                    <div key={item._id} className="queue-item">
+                      <div className="queue-main">
+                        <div className="queue-title">
+                          <strong>{item.appointmentNo}</strong>
+                          <span>• {item.patientId?.name || 'Patient'}</span>
+                          {item.visitType === 'video' && <span className="tag-video">VIDEO</span>}
+                          <span className="status-badge status-teal">{item.status}</span>
+                        </div>
+                        <div className="queue-sub">
+                          <span>
+                            <Calendar size={14} aria-hidden="true" />{' '}
+                            {String(item.date).split('T')[0].split('-').reverse().join('/')}
+                          </span>
+                          <span>
+                            <Clock size={14} aria-hidden="true" /> {item.timeSlot}
+                          </span>
+                          <span>Fee: ₹{item.fee}</span>
+                        </div>
                       </div>
-                      <div className="queue-sub">
-                        <span>
-                          <Calendar size={14} aria-hidden="true" />{' '}
-                          {String(item.date).split('T')[0].split('-').reverse().join('/')}
-                        </span>
-                        <span>
-                          <Clock size={14} aria-hidden="true" /> {item.timeSlot}
-                        </span>
-                        <span>Fee: ₹{item.fee}</span>
-                      </div>
-                    </div>
 
-                    <div className="queue-actions">
-                      <select
-                        aria-label={`Status for ${item.appointmentNo}`}
-                        className="status-select-inline"
-                        value={item.status}
-                        disabled={updatingId === item._id}
-                        onChange={(e) => handleStatusChange(item._id, e.target.value)}
-                      >
-                        {STATUS_CHOICES.map((status) => (
-                          <option key={status} value={status}>
-                            {status}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="queue-actions">
+                        {nextStatus ? (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={updatingId === item._id}
+                            onClick={() => handleAdvanceStatus(item._id, nextStatus)}
+                          >
+                            {updatingId === item._id
+                              ? 'Updating…'
+                              : `Move to ${nextStatus}`}
+                          </button>
+                        ) : (
+                          <span className="muted-text">No further transitions</span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </article>

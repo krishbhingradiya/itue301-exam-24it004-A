@@ -28,15 +28,22 @@ const parseUtcMidnight = (value) => {
 };
 
 /**
- * Validates appointment booking payload before executing database queries.
+ * Validates POST /appointments request inputs BEFORE database operations.
  */
 const validateAppointment = (req, res, next) => {
   const { doctorId, date, timeSlot, visitType } = req.body;
 
-  if (!doctorId || !mongoose.Types.ObjectId.isValid(doctorId)) {
+  if (!doctorId || !date || !timeSlot || !visitType) {
     return res.status(400).json({
       success: false,
-      message: 'A valid doctorId is required.',
+      message: 'doctorId, date, timeSlot, and visitType are required.',
+    });
+  }
+
+  if (!mongoose.isValidObjectId(doctorId)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid doctorId.',
     });
   }
 
@@ -44,18 +51,29 @@ const validateAppointment = (req, res, next) => {
   if (!utcDate) {
     return res.status(400).json({
       success: false,
-      message: 'A valid appointment date (YYYY-MM-DD) is required.',
+      message: 'Invalid appointment date. Use YYYY-MM-DD format.',
     });
   }
 
-  if (!timeSlot || !ALLOWED_TIME_SLOTS.includes(timeSlot)) {
+  const now = new Date();
+  const todayUtcMidnight = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  );
+  if (utcDate < todayUtcMidnight) {
+    return res.status(400).json({
+      success: false,
+      message: 'Appointment date cannot be in the past.',
+    });
+  }
+
+  if (!ALLOWED_TIME_SLOTS.includes(timeSlot)) {
     return res.status(400).json({
       success: false,
       message: `Invalid time slot. Allowed slots: ${ALLOWED_TIME_SLOTS.join(', ')}.`,
     });
   }
 
-  if (!visitType || !VISIT_TYPES.includes(visitType)) {
+  if (!VISIT_TYPES.includes(visitType)) {
     return res.status(400).json({
       success: false,
       message: `Invalid visit type. Allowed types: ${VISIT_TYPES.join(', ')}.`,

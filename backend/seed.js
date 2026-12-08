@@ -6,6 +6,7 @@ const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const User = require('./models/User');
 const Doctor = require('./models/Doctor');
+const { Appointment } = require('./models/Appointment');
 
 const DEMO_PATIENT = {
   name: 'Demo Patient',
@@ -23,7 +24,7 @@ const SEED_DOCTORS = [
     password: 'Doctor@123',
     specialization: 'General Physician',
     consultationFee: 500,
-    available: true,
+    isAvailable: true,
   },
   {
     name: 'Dr. Aarav Shah',
@@ -32,7 +33,7 @@ const SEED_DOCTORS = [
     password: 'Password@123',
     specialization: 'Cardiologist',
     consultationFee: 800,
-    available: true,
+    isAvailable: true,
   },
   {
     name: 'Dr. Priya Patel',
@@ -41,7 +42,7 @@ const SEED_DOCTORS = [
     password: 'Password@123',
     specialization: 'Dermatologist',
     consultationFee: 600,
-    available: true,
+    isAvailable: true,
   },
   {
     name: 'Dr. Rahul Mehta',
@@ -50,7 +51,7 @@ const SEED_DOCTORS = [
     password: 'Password@123',
     specialization: 'Neurologist',
     consultationFee: 1000,
-    available: true,
+    isAvailable: true,
   },
   {
     name: 'Dr. Neha Desai',
@@ -59,7 +60,7 @@ const SEED_DOCTORS = [
     password: 'Password@123',
     specialization: 'Orthopedic',
     consultationFee: 700,
-    available: false,
+    isAvailable: false,
   },
 ];
 
@@ -102,12 +103,19 @@ const seedDatabase = async () => {
           name: docData.name,
           specialization: docData.specialization,
           consultationFee: docData.consultationFee,
-          available: docData.available,
+          isAvailable: docData.isAvailable,
         },
+        $unset: { available: '' },
       },
       { upsert: true, returnDocument: 'after', runValidators: true }
     );
   }
+
+  await Promise.all([
+    User.syncIndexes(),
+    Doctor.syncIndexes(),
+    Appointment.syncIndexes(),
+  ]);
 
   console.log(
     `Database seed complete. Upserted Demo Patient (${DEMO_PATIENT.email}) and ${SEED_DOCTORS.length} doctor account(s).`

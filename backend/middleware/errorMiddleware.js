@@ -1,10 +1,11 @@
 /**
  * Middleware for unmatched API routes (404 Not Found).
  */
-const notFound = (req, res, next) => {
-  const error = new Error(`Route not found: ${req.method} ${req.originalUrl}`);
-  error.statusCode = 404;
-  next(error);
+const notFound = (_req, res) => {
+  res.status(404).json({
+    success: false,
+    message: 'Route not found',
+  });
 };
 
 /**
@@ -48,9 +49,9 @@ const errorHandler = (err, req, res, _next) => {
   }
 
   const message =
-    statusCode >= 500 && process.env.NODE_ENV === 'production'
+    statusCode >= 500
       ? 'Internal server error.'
-      : err.message || 'Internal server error.';
+      : err.message || 'Request error.';
 
   return res.status(statusCode).json({
     success: false,

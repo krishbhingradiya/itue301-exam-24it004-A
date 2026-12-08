@@ -41,7 +41,7 @@ export default function BookAppointmentPage() {
 
         const list = data.doctors || [];
         setDoctors(list);
-        const firstAvailable = list.find((doc) => doc.available);
+        const firstAvailable = list.find((doc) => doc.isAvailable);
         if (firstAvailable) {
           setSelectedDoctorId(firstAvailable._id);
         }
@@ -71,7 +71,7 @@ export default function BookAppointmentPage() {
     : 0;
 
   const handleDoctorSelect = (doctor) => {
-    if (!doctor.available) return;
+    if (!doctor.isAvailable) return;
     setSelectedDoctorId(doctor._id);
     setError('');
   };
@@ -80,7 +80,7 @@ export default function BookAppointmentPage() {
     event.preventDefault();
     setError('');
 
-    if (!selectedDoctor || !selectedDoctor.available) {
+    if (!selectedDoctor || !selectedDoctor.isAvailable) {
       setError('Please select an available doctor.');
       return;
     }
@@ -180,20 +180,20 @@ export default function BookAppointmentPage() {
                     <button
                       key={doctor._id}
                       type="button"
-                      disabled={!doctor.available}
+                      disabled={!doctor.isAvailable}
                       onClick={() => handleDoctorSelect(doctor)}
                       className={`doctor-option ${isSelected ? 'doctor-option-selected' : ''} ${
-                        !doctor.available ? 'doctor-option-disabled' : ''
+                        !doctor.isAvailable ? 'doctor-option-disabled' : ''
                       }`}
                     >
                       <div className="doctor-option-top">
                         <span className="doctor-name">{doctor.name}</span>
                         <span
                           className={`availability-badge ${
-                            doctor.available ? 'availability-yes' : 'availability-no'
+                            doctor.isAvailable ? 'availability-yes' : 'availability-no'
                           }`}
                         >
-                          {doctor.available ? 'Available' : 'Unavailable'}
+                          {doctor.isAvailable ? 'Available' : 'Unavailable'}
                         </span>
                       </div>
                       <div className="doctor-option-meta">

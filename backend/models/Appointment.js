@@ -58,6 +58,7 @@ const appointmentSchema = new mongoose.Schema(
         values: VISIT_TYPES,
         message: 'Visit type must be in-person or video',
       },
+      default: 'in-person',
     },
     status: {
       type: String,
@@ -78,7 +79,9 @@ appointmentSchema.index(
   { doctorId: 1, date: 1, timeSlot: 1 },
   {
     unique: true,
-    partialFilterExpression: { status: { $ne: 'cancelled' } },
+    partialFilterExpression: {
+      status: { $in: ['booked', 'checked-in', 'in-consultation', 'completed'] },
+    },
   }
 );
 

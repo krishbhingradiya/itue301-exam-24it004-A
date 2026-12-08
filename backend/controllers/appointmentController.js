@@ -1,12 +1,17 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Doctor = require('../models/Doctor');
-const { Appointment, APPOINTMENT_STATUSES } = require('../models/Appointment');
+const { Appointment } = require('../models/Appointment');
+
+const VALID_NEXT_STATUS = {
+  booked: 'checked-in',
+  'checked-in': 'in-consultation',
+  'in-consultation': 'completed',
+};
 
 const generateAppointmentNo = () => {
-  const timePart = Date.now().toString().slice(-6);
-  const randomPart = crypto.randomInt(100, 999);
-  return `MS-${timePart}-${randomPart}`;
+  const randomDigits = crypto.randomInt(100, 999);
+  return `MS${Date.now()}${randomDigits}`;
 };
 
 /**
@@ -18,17 +23,12 @@ const createAppointment = async (req, res, next) => {
     const { doctorId, date, timeSlot, visitType } = req.validatedAppointment;
 
     const doctor = await Doctor.findById(doctorId);
-    if (!doctor) {
-      return res.status(404).json({
-        success: false,
-        message: 'Doctor not found.',
-      });
-    }
-
-    if (!doctor.available) {
+    if (!doctor || !doctor.isAvailable) {
       return res.status(400).json({
         success: false,
-        message: 'Selected doctor is currently unavailable.',
+        message: !doctor
+          ? 'Doctor does not exist.'
+          : 'Selected doctor is currently unavailable.',
       });
     }
 
@@ -42,11 +42,11 @@ const createAppointment = async (req, res, next) => {
     if (existingBooking) {
       return res.status(409).json({
         success: false,
-        message: 'This time slot is already booked for the selected doctor.',
+        message: 'This doctor already has an appointment in this time slot.',
       });
     }
 
-    // Derive fee strictly on the server; ignore any fee sent by the client
+    // Calculate fee strictly on backend; ignore any fee sent by frontend
     const fee =
       visitType === 'video'
         ? Math.round(doctor.consultationFee * 0.8)
@@ -67,13 +67,14 @@ const createAppointment = async (req, res, next) => {
 
     return res.status(201).json({
       success: true,
+      appointmentNo: appointment.appointmentNo,
       appointment,
     });
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({
         success: false,
-        message: 'This time slot is already booked for the selected doctor.',
+        message: 'This doctor already has an appointment in this time slot.',
       });
     }
     return next(error);
@@ -82,32 +83,10 @@ const createAppointment = async (req, res, next) => {
 
 /**
  * GET /api/v1/appointments/my
- * Returns appointments for the authenticated patient (or doctor's queue if role is doctor),
- * sorted newest first.
+ * Returns appointments belonging to the authenticated patient, sorted newest first.
  */
 const getMyAppointments = async (req, res, next) => {
   try {
-    if (req.user.role === 'doctor') {
-      const doctor = await Doctor.findOne({ userId: req.user.id });
-      if (!doctor) {
-        return res.status(404).json({
-          success: false,
-          message: 'Doctor profile not found.',
-        });
-      }
-
-      const appointments = await Appointment.find({ doctorId: doctor._id })
-        .populate('doctorId', 'name specialization')
-        .populate('patientId', 'name email')
-        .sort({ date: -1, createdAt: -1 });
-
-      return res.status(200).json({
-        success: true,
-        count: appointments.length,
-        appointments,
-      });
-    }
-
     const appointments = await Appointment.find({ patientId: req.user.id })
       .populate('doctorId', 'name specialization')
       .sort({ date: -1, createdAt: -1 });
@@ -123,14 +102,43 @@ const getMyAppointments = async (req, res, next) => {
 };
 
 /**
+ * GET /api/v1/appointments/doctor
+ * Returns appointments assigned to the authenticated doctor for the Doctor Panel.
+ */
+const getDoctorAppointments = async (req, res, next) => {
+  try {
+    const doctor = await Doctor.findOne({ userId: req.user.id });
+    if (!doctor) {
+      return res.status(404).json({
+        success: false,
+        message: 'Doctor profile not found.',
+      });
+    }
+
+    const appointments = await Appointment.find({ doctorId: doctor._id })
+      .populate('doctorId', 'name specialization')
+      .populate('patientId', 'name email')
+      .sort({ date: -1, createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: appointments.length,
+      appointments,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
  * PATCH /api/v1/appointments/:id/cancel
- * Allows a patient to cancel their own booked appointment.
+ * Allows the authenticated patient owner to cancel their own booked appointment.
  */
 const cancelAppointment = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
         message: 'Invalid appointment ID.',
@@ -174,32 +182,25 @@ const cancelAppointment = async (req, res, next) => {
 
 /**
  * PATCH /api/v1/appointments/:id/status
- * Allows an authenticated doctor to update the status of their own appointments.
+ * Allows an authenticated doctor to advance status strictly in order:
+ * booked -> checked-in -> in-consultation -> completed
  */
 const updateAppointmentStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { status } = req.body;
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
         message: 'Invalid appointment ID.',
       });
     }
 
-    if (!status || !APPOINTMENT_STATUSES.includes(status)) {
+    if (!status) {
       return res.status(400).json({
         success: false,
-        message: `Invalid status. Allowed values: ${APPOINTMENT_STATUSES.join(', ')}.`,
-      });
-    }
-
-    const doctor = await Doctor.findOne({ userId: req.user.id });
-    if (!doctor) {
-      return res.status(404).json({
-        success: false,
-        message: 'Doctor profile not found.',
+        message: 'New status is required.',
       });
     }
 
@@ -211,10 +212,13 @@ const updateAppointmentStatus = async (req, res, next) => {
       });
     }
 
-    if (appointment.doctorId.toString() !== doctor._id.toString()) {
-      return res.status(403).json({
+    const expectedNext = VALID_NEXT_STATUS[appointment.status];
+    if (!expectedNext || status !== expectedNext) {
+      return res.status(400).json({
         success: false,
-        message: 'You can only update appointments assigned to you.',
+        message: expectedNext
+          ? `Invalid status transition from '${appointment.status}' to '${status}'. Next valid status is '${expectedNext}'.`
+          : `Appointments with status '${appointment.status}' cannot be updated further.`,
       });
     }
 
@@ -235,6 +239,7 @@ const updateAppointmentStatus = async (req, res, next) => {
 module.exports = {
   createAppointment,
   getMyAppointments,
+  getDoctorAppointments,
   cancelAppointment,
   updateAppointmentStatus,
 };

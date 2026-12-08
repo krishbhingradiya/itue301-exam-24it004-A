@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const Doctor = require('../models/Doctor');
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
 const PHONE_PATTERN = /^\d{10}$/;
@@ -12,13 +13,19 @@ const generateToken = (user) => {
   );
 };
 
-const formatUserResponse = (user) => ({
-  id: user._id,
-  name: user.name,
-  email: user.email,
-  phone: user.phone,
-  role: user.role,
-});
+const formatUserResponse = (user, doctorId = null) => {
+  const safeUser = {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+  };
+  if (doctorId) {
+    safeUser.doctorId = doctorId;
+  }
+  return safeUser;
+};
 
 /**
  * POST /api/v1/auth/register
@@ -73,7 +80,7 @@ const register = async (req, res, next) => {
       });
     }
 
-    // Force role to patient regardless of any role sent in request body
+    // Force role to patient regardless of any role sent by client
     const user = await User.create({
       name: String(name).trim(),
       email: normalizedEmail,
@@ -125,12 +132,18 @@ const login = async (req, res, next) => {
       });
     }
 
+    let doctorId = null;
+    if (user.role === 'doctor') {
+      const doctor = await Doctor.findOne({ userId: user._id }).select('_id');
+      doctorId = doctor ? doctor._id : null;
+    }
+
     const token = generateToken(user);
 
     return res.status(200).json({
       success: true,
       token,
-      user: formatUserResponse(user),
+      user: formatUserResponse(user, doctorId),
     });
   } catch (error) {
     return next(error);

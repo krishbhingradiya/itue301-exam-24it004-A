@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
+const BCRYPT_HASH_PATTERN = /^\$2[aby]\$\d{2}\$/;
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -31,7 +33,7 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['patient', 'doctor'],
+      enum: ['patient', 'doctor', 'admin'],
       default: 'patient',
     },
   },
@@ -39,7 +41,9 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.pre('save', async function () {
-  if (!this.isModified('password')) return;
+  if (!this.isModified('password') || BCRYPT_HASH_PATTERN.test(this.password)) {
+    return;
+  }
   this.password = await bcrypt.hash(this.password, 10);
 });
 
