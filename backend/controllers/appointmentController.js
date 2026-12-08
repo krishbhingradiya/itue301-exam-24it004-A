@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Doctor = require('../models/Doctor');
 const { Appointment } = require('../models/Appointment');
+const appointmentEvents = require('../events/appointmentEvents');
 
 const VALID_NEXT_STATUS = {
   booked: 'checked-in',
@@ -65,11 +66,24 @@ const createAppointment = async (req, res, next) => {
 
     await appointment.populate('doctorId', 'name specialization consultationFee');
 
-    return res.status(201).json({
+    const eventPayload = {
+      appointmentNo: appointment.appointmentNo,
+      doctorName: doctor.name,
+      date: appointment.date,
+      timeSlot: appointment.timeSlot,
+    };
+
+    res.status(201).json({
       success: true,
       appointmentNo: appointment.appointmentNo,
       appointment,
     });
+
+    // Emit reminder event after response is flushed so HTTP 201 returns immediately
+    setImmediate(() => {
+      appointmentEvents.emit('appointment-booked', eventPayload);
+    });
+    return undefined;
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({

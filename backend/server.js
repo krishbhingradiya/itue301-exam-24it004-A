@@ -12,6 +12,9 @@ const doctorRoutes = require('./routes/doctorRoutes');
 const appointmentRoutes = require('./routes/appointmentRoutes');
 const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 
+// Register background event listener once at startup
+require('./listeners/reminderListener');
+
 const app = express();
 const DEFAULT_PORT = 5000;
 
@@ -19,6 +22,7 @@ const DEFAULT_PORT = 5000;
 app.use(
   cors({
     origin: process.env.CORS_ORIGIN || '*',
+    exposedHeaders: ['X-Cache'],
   })
 );
 app.use(express.json({ limit: '1mb' }));

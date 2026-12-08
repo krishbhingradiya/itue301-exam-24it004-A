@@ -1,15 +1,32 @@
 const mongoose = require('mongoose');
 const Doctor = require('../models/Doctor');
+const { cache, DOCTORS_CACHE_KEY } = require('../config/cache');
 
 /**
  * GET /api/v1/doctors
- * Lists all clinic doctors with public fields only.
+ * Returns cached doctor list when available (X-Cache: HIT),
+ * otherwise queries MongoDB, caches for 60s, and returns X-Cache: MISS.
  */
 const getDoctors = async (_req, res, next) => {
   try {
+    const cachedDoctors = cache.get(DOCTORS_CACHE_KEY);
+
+    if (cachedDoctors !== undefined) {
+      res.set('X-Cache', 'HIT');
+      return res.status(200).json({
+        success: true,
+        count: cachedDoctors.length,
+        doctors: cachedDoctors,
+      });
+    }
+
     const doctors = await Doctor.find()
       .select('name specialization consultationFee isAvailable')
-      .sort({ name: 1 });
+      .sort({ name: 1 })
+      .lean();
+
+    cache.set(DOCTORS_CACHE_KEY, doctors);
+    res.set('X-Cache', 'MISS');
 
     return res.status(200).json({
       success: true,
@@ -23,8 +40,8 @@ const getDoctors = async (_req, res, next) => {
 
 /**
  * PATCH /api/v1/doctors/:id
- * Allows an authenticated doctor to update or toggle isAvailable.
- * Prepared for cache invalidation in Task 5.
+ * Allows an authenticated doctor to update or toggle isAvailable,
+ * then invalidates the cached doctor list only after DB save succeeds.
  */
 const updateDoctorAvailability = async (req, res, next) => {
   try {
@@ -59,7 +76,8 @@ const updateDoctorAvailability = async (req, res, next) => {
 
     await doctor.save();
 
-    // TODO (Task 5): Invalidate cached doctor list after availability update
+    // Invalidate cache only after the MongoDB update succeeds
+    cache.del(DOCTORS_CACHE_KEY);
 
     return res.status(200).json({
       success: true,

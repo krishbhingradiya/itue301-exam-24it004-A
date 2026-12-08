@@ -10,7 +10,8 @@ export default function ProtectedRoute({ children, allowedRoles }) {
   }
 
   if (allowedRoles && !allowedRoles.includes(role)) {
-    const fallbackRoute = role === 'doctor' ? '/doctor' : '/my-appointments';
+    const fallbackRoute =
+      role === 'doctor' ? '/doctor' : role === 'patient' ? '/my-appointments' : '/';
     return <Navigate to={fallbackRoute} replace />;
   }
 
