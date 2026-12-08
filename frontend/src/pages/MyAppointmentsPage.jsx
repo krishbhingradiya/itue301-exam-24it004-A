@@ -1,9 +1,9 @@
-import { useContext, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { CalendarX2, Filter } from 'lucide-react';
+import { useContext, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { CalendarX2, Filter, Loader2 } from 'lucide-react';
 import AppointmentCard from '../components/AppointmentCard';
 import { AuthContext } from '../context/AuthContext';
-import { INITIAL_APPOINTMENTS } from '../data/mockData';
+import { apiRequest } from '../utils/api';
 
 const STATUS_OPTIONS = [
   'All',
@@ -17,17 +17,71 @@ const STATUS_OPTIONS = [
 const VISIT_TYPE_OPTIONS = ['All', 'in-person', 'video'];
 
 export default function MyAppointmentsPage() {
-  const { user } = useContext(AuthContext);
-  const [appointments, setAppointments] = useState(INITIAL_APPOINTMENTS);
+  const { user, token, logout } = useContext(AuthContext);
+  const navigate = useNavigate();
+
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [visitTypeFilter, setVisitTypeFilter] = useState('All');
 
-  const handleCancel = (appointmentNo) => {
-    setAppointments((prev) =>
-      prev.map((item) =>
-        item.appointmentNo === appointmentNo ? { ...item, status: 'cancelled' } : item
-      )
-    );
+  useEffect(() => {
+    let active = true;
+
+    const fetchAppointments = async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const data = await apiRequest('/appointments/my', { token });
+        if (active) {
+          setAppointments(data.appointments || []);
+        }
+      } catch (err) {
+        if (!active) return;
+        if (err.status === 401) {
+          logout();
+          navigate('/', { replace: true });
+          return;
+        }
+        setError('Unable to load your appointments. Please try again.');
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchAppointments();
+    return () => {
+      active = false;
+    };
+  }, [token, logout, navigate]);
+
+  const handleCancel = async (appointmentNo) => {
+    const target = appointments.find((item) => item.appointmentNo === appointmentNo);
+    if (!target) return;
+
+    setActionError('');
+    try {
+      const data = await apiRequest(`/appointments/${target._id}/cancel`, {
+        method: 'PATCH',
+        token,
+      });
+
+      const updated = data.appointment;
+      setAppointments((prev) =>
+        prev.map((item) => (item._id === updated._id ? updated : item))
+      );
+    } catch (err) {
+      if (err.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
+      setActionError(err.message || 'Unable to cancel appointment.');
+    }
   };
 
   const filteredAppointments = appointments.filter((item) => {
@@ -125,17 +179,36 @@ export default function MyAppointmentsPage() {
         </div>
       </section>
 
-      {filteredAppointments.length === 0 ? (
+      {actionError && (
+        <div className="alert alert-error" role="alert">
+          {actionError}
+        </div>
+      )}
+
+      {loading ? (
+        <section className="card loading-state" role="status">
+          <Loader2 size={24} className="spin-icon" aria-hidden="true" />
+          <span>Loading your appointments…</span>
+        </section>
+      ) : error ? (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      ) : filteredAppointments.length === 0 ? (
         <section className="card empty-state">
           <CalendarX2 size={36} aria-hidden="true" />
-          <h2>No appointments match your filters</h2>
+          <h2>No appointments found</h2>
           <p className="muted-text">
-            Try clearing the filters or book a new clinic or video appointment.
+            {appointments.length === 0
+              ? 'You have not booked any appointments yet.'
+              : 'Try clearing your filters or book a new clinic or video appointment.'}
           </p>
           <div className="empty-actions">
-            <button type="button" className="btn btn-outline" onClick={resetFilters}>
-              Show All Appointments
-            </button>
+            {(statusFilter !== 'All' || visitTypeFilter !== 'All') && (
+              <button type="button" className="btn btn-outline" onClick={resetFilters}>
+                Show All Appointments
+              </button>
+            )}
             <Link to="/book" className="btn btn-primary">
               Book Appointment
             </Link>
@@ -145,9 +218,9 @@ export default function MyAppointmentsPage() {
         <section className="appointments-grid" aria-label="Appointment list">
           {filteredAppointments.map((appointment) => (
             <AppointmentCard
-              key={appointment.appointmentNo}
+              key={appointment._id}
               appointmentNo={appointment.appointmentNo}
-              doctorName={appointment.doctorName}
+              doctorName={appointment.doctorId?.name || 'Doctor'}
               date={appointment.date}
               timeSlot={appointment.timeSlot}
               visitType={appointment.visitType}

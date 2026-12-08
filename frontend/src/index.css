@@ -294,6 +294,12 @@ p {
   border: 1px solid #fecaca;
 }
 
+.alert-success {
+  background-color: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
 /* Forms */
 .form-group {
   display: flex;
@@ -473,6 +479,73 @@ p {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.login-type-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+  margin-bottom: 1.1rem;
+}
+
+.login-type-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background-color: var(--bg-surface);
+  color: var(--text-slate);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.login-type-btn:hover {
+  background-color: var(--bg-subtle);
+  border-color: #cbd5e1;
+}
+
+.login-type-btn-active {
+  border-color: var(--primary);
+  background-color: var(--primary-soft);
+  color: var(--primary-hover);
+}
+
+.demo-autofill-box {
+  margin-top: 1.15rem;
+  padding: 0.85rem;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.demo-autofill-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.demo-autofill-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.demo-btn-highlighted {
+  border-color: var(--primary);
+  color: var(--primary-hover);
+  background-color: var(--primary-soft);
 }
 
 .role-selector {
@@ -1078,6 +1151,42 @@ p {
   gap: 0.3rem;
 }
 
+.loading-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 2rem 1rem;
+  color: var(--text-slate);
+  font-weight: 500;
+}
+
+.spin-icon {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.doctor-toggle-row {
+  margin-top: 1.25rem;
+}
+
+.status-select-inline {
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: var(--bg-surface);
+  color: var(--text-navy);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
   .booking-layout,
@@ -1135,7 +1244,8 @@ p {
 }
 
 @media (max-width: 480px) {
-  .stats-grid {
+  .stats-grid,
+  .demo-autofill-actions {
     grid-template-columns: 1fr;
   }
 

@@ -1,9 +1,5 @@
 /**
  * Middleware for unmatched API routes (404 Not Found).
- *
- * @param {import('express').Request} req - Express request object.
- * @param {import('express').Response} res - Express response object.
- * @param {import('express').NextFunction} next - Express next middleware function.
  */
 const notFound = (req, res, next) => {
   const error = new Error(`Route not found: ${req.method} ${req.originalUrl}`);
@@ -13,19 +9,35 @@ const notFound = (req, res, next) => {
 
 /**
  * Centralized Express error-handling middleware.
- * Normalizes error responses and avoids leaking internal stack traces.
- *
- * @param {Error & { statusCode?: number, status?: number }} err - Error object.
- * @param {import('express').Request} req - Express request object.
- * @param {import('express').Response} res - Express response object.
- * @param {import('express').NextFunction} _next - Express next middleware function.
+ * Normalizes Mongoose validation/cast/duplicate errors and avoids leaking stack traces.
  */
 const errorHandler = (err, req, res, _next) => {
-  // Handle malformed JSON request bodies sent by clients
   if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
     return res.status(400).json({
       success: false,
       message: 'Invalid JSON payload.',
+    });
+  }
+
+  if (err.name === 'CastError') {
+    return res.status(400).json({
+      success: false,
+      message: `Invalid ${err.path}: ${err.value}.`,
+    });
+  }
+
+  if (err.name === 'ValidationError') {
+    const messages = Object.values(err.errors).map((item) => item.message);
+    return res.status(400).json({
+      success: false,
+      message: messages.join(' '),
+    });
+  }
+
+  if (err.code === 11000) {
+    return res.status(409).json({
+      success: false,
+      message: 'Duplicate record conflict.',
     });
   }
 
@@ -47,4 +59,3 @@ const errorHandler = (err, req, res, _next) => {
 };
 
 module.exports = { notFound, errorHandler };
-

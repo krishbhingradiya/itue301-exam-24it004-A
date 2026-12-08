@@ -1,11 +1,11 @@
 # MediSlot – Clinic Appointment Booking System
 
-Foundation architecture for the B.Tech **ITUE301** examination project (**MediSlot**).
+Full-stack MERN application for the B.Tech **ITUE301** examination project (**MediSlot – Your Health, Your Time.**).
 
 ## Tech Stack
 
-- **Frontend:** React, Vite, JavaScript, React Router DOM, Lucide React
-- **Backend:** Node.js, Express.js
+- **Frontend:** React, Vite, JavaScript, React Router DOM, Lucide React, Fetch API
+- **Backend:** Node.js, Express.js, JWT (`jsonwebtoken`), `bcryptjs`
 - **Database:** MongoDB, Mongoose
 - **Package Manager:** npm
 
@@ -14,78 +14,94 @@ Foundation architecture for the B.Tech **ITUE301** examination project (**MediSl
 ```text
 .
 ├── backend/
-│   ├── config/          # Database connection configuration (db.js)
-│   ├── controllers/     # Route request handlers
-│   ├── events/          # Domain event emitters (for upcoming tasks)
-│   ├── listeners/       # Domain event listeners (for upcoming tasks)
-│   ├── middleware/      # Custom Express middleware (404 & error handling)
-│   ├── models/          # Mongoose schemas & models (for upcoming tasks)
-│   ├── routes/          # Express route definitions
-│   ├── .env.example     # Sample environment variables template
-│   ├── package.json     # Backend dependencies and scripts
+│   ├── config/          # MongoDB connection (db.js)
+│   ├── controllers/     # Auth, Doctor, Appointment, Health handlers
+│   ├── middleware/      # requestLogger, authGuard, authorize, validateAppointment, errorMiddleware
+│   ├── models/          # Mongoose schemas (User, Doctor, Appointment)
+│   ├── routes/          # Express route definitions under /api/v1
+│   ├── .env.example     # Backend environment variables template
+│   ├── package.json     # Backend scripts and dependencies
+│   ├── seed.js          # Idempotent doctor seed script
 │   └── server.js        # Express app entry point
-├── frontend/            # React + Vite frontend application
-├── .gitignore           # Ignored files (node_modules, .env, dist)
+├── frontend/
+│   ├── .env.example     # Frontend environment variables template
+│   ├── src/
+│   │   ├── components/  # AppointmentCard, NavBar, ProtectedRoute
+│   │   ├── context/     # AuthContext
+│   │   ├── pages/       # LoginPage, BookAppointmentPage, MyAppointmentsPage, DoctorPanel (lazy)
+│   │   ├── utils/       # api.js Fetch helper
+│   │   ├── App.jsx
+│   │   ├── main.jsx
+│   │   └── index.css
+│   └── package.json
+├── .gitignore
 └── README.md
 ```
 
 ## Prerequisites
 
-- **Node.js** (v18+ recommended) and **npm**
+- **Node.js** (v18+) and **npm**
 - **MongoDB** running locally on `127.0.0.1:27017`
-- **MongoDB Compass** (optional GUI to inspect the `medislot` database)
+- **MongoDB Compass** (connect to `mongodb://127.0.0.1:27017/medislot`)
 
 ## Environment Setup
 
-1. Navigate to `backend/` and copy `.env.example` to `.env`:
-
+1. Backend (`backend/.env`):
 ```bash
-cd backend
-cp .env.example .env
+cp backend/.env.example backend/.env
 ```
-
-2. Review `backend/.env`:
-
 ```env
-PORT=5000
+PORT=5001
 MONGO_URI=mongodb://127.0.0.1:27017/medislot
 JWT_SECRET=change_this_secret
 ```
+*(Note: `.env.example` uses `PORT=5000`; on macOS, port `5000` may be used by AirPlay Receiver, so `PORT=5001` is recommended locally.)*
 
-> **macOS Note:** macOS Control Center (AirPlay Receiver) uses port `5000` by default. If port `5000` is occupied on your machine, set `PORT=5001` in your local `backend/.env` (or turn off AirPlay Receiver in System Settings). Never commit `backend/.env` to GitHub, and replace `JWT_SECRET` with a strong secret before implementing authentication.
+2. Frontend (`frontend/.env`):
+```bash
+cp frontend/.env.example frontend/.env
+```
+```env
+VITE_API_URL=http://localhost:5001/api/v1
+```
 
-## Running the Project
+## Setup & Run Commands
 
-### 1. Backend
-
+### 1. Seed Initial Doctors into MongoDB
 ```bash
 cd backend
 npm install
+npm run seed
+```
+Seeded demo accounts created by `npm run seed`:
+- **Demo Patient:** `patient@medislot.com` / `Patient@123` (`role: "patient"`)
+- **Demo Doctor:** `doctor@medislot.com` / `Doctor@123` (`role: "doctor"`)
+- Additional clinic doctors (password `Password@123`): `aarav.shah@medislot.com` (Cardiologist, ₹800, Available), `priya.patel@medislot.com` (Dermatologist, ₹600, Available), `rahul.mehta@medislot.com` (Neurologist, ₹1000, Available), `neha.desai@medislot.com` (Orthopedic, ₹700, Unavailable).
+
+### 2. Start Backend Server
+```bash
+cd backend
 npm run dev      # Development with nodemon
 # or
 npm start        # Production start with node
 ```
 
-Verify the backend health endpoint:
-
-```text
-GET http://localhost:5001/api/v1/health
-```
-*(Replace `5001` with your configured `PORT` in `backend/.env`.)*
-
-### 2. Frontend
-
+### 3. Start Frontend Dev Server / Production Build
 ```bash
 cd frontend
 npm install
-npm run dev      # Start Vite development server
-npm run build    # Create production bundle in frontend/dist
+npm run dev      # Development server
+npm run build    # Production build in frontend/dist
 ```
 
-## Connecting with MongoDB Compass
+## API Endpoints (`/api/v1`)
 
-Open **MongoDB Compass** and connect using:
-
-```text
-mongodb://127.0.0.1:27017/medislot
-```
+- `GET /health` – API and MongoDB health status
+- `POST /auth/register` – Register a patient account
+- `POST /auth/login` – Login (patient or doctor) and receive JWT (1h expiry)
+- `GET /doctors` – List all clinic doctors
+- `PATCH /doctors/:id` – Doctor toggles own availability (`doctor` role)
+- `POST /appointments` – Book appointment (`patient` role, server-side fee calculation, 409 on duplicate slot)
+- `GET /appointments/my` – Fetch authenticated user's appointments
+- `PATCH /appointments/:id/cancel` – Cancel own booked appointment (`patient` role)
+- `PATCH /appointments/:id/status` – Update appointment status (`doctor` role)

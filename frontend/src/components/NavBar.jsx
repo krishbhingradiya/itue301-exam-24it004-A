@@ -17,12 +17,19 @@ export default function NavBar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
 
+  const isAuthenticated = Boolean(token && user);
+  const homePath = !isAuthenticated
+    ? '/'
+    : role === 'doctor'
+      ? '/doctor'
+      : '/my-appointments';
+
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
   const handleLogout = () => {
     logout();
     closeMobileMenu();
-    navigate('/');
+    navigate('/', { replace: true });
   };
 
   const getNavLinkClass = ({ isActive }) =>
@@ -31,7 +38,7 @@ export default function NavBar() {
   return (
     <header className="navbar">
       <div className="navbar-inner">
-        <Link to={token ? '/my-appointments' : '/'} className="navbar-brand" onClick={closeMobileMenu}>
+        <Link to={homePath} className="navbar-brand" onClick={closeMobileMenu}>
           <span className="brand-icon">
             <Stethoscope size={20} aria-hidden="true" />
           </span>
@@ -53,24 +60,30 @@ export default function NavBar() {
 
         <nav className={`nav-menu ${mobileMenuOpen ? 'nav-menu-open' : ''}`} aria-label="Main navigation">
           <div className="nav-links">
-            <NavLink to="/book" className={getNavLinkClass} onClick={closeMobileMenu}>
-              <CalendarPlus size={17} aria-hidden="true" />
-              <span>Book Appointment</span>
-            </NavLink>
+            {isAuthenticated && role === 'patient' && (
+              <>
+                <NavLink to="/book" className={getNavLinkClass} onClick={closeMobileMenu}>
+                  <CalendarPlus size={17} aria-hidden="true" />
+                  <span>Book Appointment</span>
+                </NavLink>
 
-            <NavLink to="/my-appointments" className={getNavLinkClass} onClick={closeMobileMenu}>
-              <ClipboardList size={17} aria-hidden="true" />
-              <span>My Appointments</span>
-            </NavLink>
+                <NavLink to="/my-appointments" className={getNavLinkClass} onClick={closeMobileMenu}>
+                  <ClipboardList size={17} aria-hidden="true" />
+                  <span>My Appointments</span>
+                </NavLink>
+              </>
+            )}
 
-            <NavLink to="/doctor" className={getNavLinkClass} onClick={closeMobileMenu}>
-              <UserCheck size={17} aria-hidden="true" />
-              <span>Doctor Panel</span>
-            </NavLink>
+            {isAuthenticated && role === 'doctor' && (
+              <NavLink to="/doctor" className={getNavLinkClass} onClick={closeMobileMenu}>
+                <UserCheck size={17} aria-hidden="true" />
+                <span>Doctor Panel</span>
+              </NavLink>
+            )}
           </div>
 
           <div className="nav-auth">
-            {token && user ? (
+            {isAuthenticated ? (
               <>
                 <span className="user-pill">
                   <span className="user-name">{user.name}</span>
@@ -84,7 +97,7 @@ export default function NavBar() {
             ) : (
               <NavLink to="/" className={getNavLinkClass} onClick={closeMobileMenu}>
                 <LogIn size={17} aria-hidden="true" />
-                <span>Login</span>
+                <span>Login / Register</span>
               </NavLink>
             )}
           </div>

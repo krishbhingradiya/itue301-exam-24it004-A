@@ -1,36 +1,82 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useContext, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { CalendarCheck, CheckCircle2, Clock, IndianRupee, Stethoscope, Video } from 'lucide-react';
-import { ALLOWED_TIME_SLOTS, DOCTORS } from '../data/mockData';
+import { AuthContext } from '../context/AuthContext';
+import { apiRequest } from '../utils/api';
+
+const ALLOWED_TIME_SLOTS = [
+  '09:00',
+  '09:30',
+  '10:00',
+  '10:30',
+  '11:00',
+  '11:30',
+  '12:00',
+  '12:30',
+];
 
 export default function BookAppointmentPage() {
-  const firstAvailableDoctor = DOCTORS.find((doc) => doc.available);
+  const { token, logout } = useContext(AuthContext);
+  const navigate = useNavigate();
 
-  const [selectedDoctorId, setSelectedDoctorId] = useState(
-    firstAvailableDoctor ? firstAvailableDoctor.id : ''
-  );
+  const [doctors, setDoctors] = useState([]);
+  const [loadingDoctors, setLoadingDoctors] = useState(true);
+  const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [appointmentDate, setAppointmentDate] = useState('');
   const [timeSlot, setTimeSlot] = useState('09:00');
   const [visitType, setVisitType] = useState('in-person');
   const [todayIso] = useState(() => new Date().toISOString().split('T')[0]);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [bookingConfirmation, setBookingConfirmation] = useState(null);
 
+  useEffect(() => {
+    let active = true;
+
+    const loadDoctors = async () => {
+      try {
+        setLoadingDoctors(true);
+        const data = await apiRequest('/doctors');
+        if (!active) return;
+
+        const list = data.doctors || [];
+        setDoctors(list);
+        const firstAvailable = list.find((doc) => doc.available);
+        if (firstAvailable) {
+          setSelectedDoctorId(firstAvailable._id);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err.message || 'Unable to load doctors. Please try again.');
+        }
+      } finally {
+        if (active) {
+          setLoadingDoctors(false);
+        }
+      }
+    };
+
+    loadDoctors();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Derive selected doctor and payable fee directly during render
-  const selectedDoctor = DOCTORS.find((doc) => doc.id === selectedDoctorId) || null;
+  const selectedDoctor = doctors.find((doc) => doc._id === selectedDoctorId) || null;
   const payableFee = selectedDoctor
     ? visitType === 'video'
-      ? Math.round(selectedDoctor.fee * 0.8)
-      : selectedDoctor.fee
+      ? Math.round(selectedDoctor.consultationFee * 0.8)
+      : selectedDoctor.consultationFee
     : 0;
 
   const handleDoctorSelect = (doctor) => {
     if (!doctor.available) return;
-    setSelectedDoctorId(doctor.id);
+    setSelectedDoctorId(doctor._id);
     setError('');
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
 
@@ -49,15 +95,39 @@ export default function BookAppointmentPage() {
       return;
     }
 
-    setBookingConfirmation({
-      appointmentNo: `MS-2026-${Math.floor(100 + Math.random() * 900)}`,
-      doctorName: selectedDoctor.name,
-      specialty: selectedDoctor.specialty,
-      date: appointmentDate,
-      timeSlot,
-      visitType,
-      fee: payableFee,
-    });
+    try {
+      setSubmitting(true);
+      const data = await apiRequest('/appointments', {
+        method: 'POST',
+        token,
+        body: {
+          doctorId: selectedDoctor._id,
+          date: appointmentDate,
+          timeSlot,
+          visitType,
+        },
+      });
+
+      const booked = data.appointment;
+      setBookingConfirmation({
+        appointmentNo: booked.appointmentNo,
+        doctorName: booked.doctorId?.name || selectedDoctor.name,
+        specialization: booked.doctorId?.specialization || selectedDoctor.specialization,
+        date: String(booked.date).split('T')[0],
+        timeSlot: booked.timeSlot,
+        visitType: booked.visitType,
+        fee: booked.fee,
+      });
+    } catch (err) {
+      if (err.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
+      setError(err.message || 'Could not complete booking.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -73,13 +143,13 @@ export default function BookAppointmentPage() {
         <section className="confirmation-banner" role="status">
           <CheckCircle2 size={22} aria-hidden="true" />
           <div className="confirmation-content">
-            <h2>Appointment Request Confirmed</h2>
+            <h2>Appointment Confirmed — {bookingConfirmation.appointmentNo}</h2>
             <p>
-              <strong>{bookingConfirmation.appointmentNo}</strong> with{' '}
-              <strong>{bookingConfirmation.doctorName}</strong> ({bookingConfirmation.specialty}) on{' '}
+              Booked with <strong>{bookingConfirmation.doctorName}</strong> (
+              {bookingConfirmation.specialization}) on{' '}
               <strong>{bookingConfirmation.date.split('-').reverse().join('/')}</strong> at{' '}
-              <strong>{bookingConfirmation.timeSlot}</strong> ({bookingConfirmation.visitType}) — Payable
-              Fee: <strong>₹{bookingConfirmation.fee}</strong>.
+              <strong>{bookingConfirmation.timeSlot}</strong> ({bookingConfirmation.visitType}) — Fee:{' '}
+              <strong>₹{bookingConfirmation.fee}</strong>.
             </p>
             <Link to="/my-appointments" className="text-link">
               View My Appointments →
@@ -98,37 +168,43 @@ export default function BookAppointmentPage() {
 
           <div className="form-section">
             <h2>1. Select Doctor</h2>
-            <div className="doctor-grid">
-              {DOCTORS.map((doctor) => {
-                const isSelected = doctor.id === selectedDoctorId;
-                return (
-                  <button
-                    key={doctor.id}
-                    type="button"
-                    disabled={!doctor.available}
-                    onClick={() => handleDoctorSelect(doctor)}
-                    className={`doctor-option ${isSelected ? 'doctor-option-selected' : ''} ${
-                      !doctor.available ? 'doctor-option-disabled' : ''
-                    }`}
-                  >
-                    <div className="doctor-option-top">
-                      <span className="doctor-name">{doctor.name}</span>
-                      <span
-                        className={`availability-badge ${
-                          doctor.available ? 'availability-yes' : 'availability-no'
-                        }`}
-                      >
-                        {doctor.available ? 'Available' : 'Unavailable'}
-                      </span>
-                    </div>
-                    <div className="doctor-option-meta">
-                      <span>{doctor.specialty}</span>
-                      <strong>₹{doctor.fee}</strong>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            {loadingDoctors ? (
+              <div className="loading-state">Loading doctors…</div>
+            ) : doctors.length === 0 ? (
+              <p className="muted-text">No doctors available right now.</p>
+            ) : (
+              <div className="doctor-grid">
+                {doctors.map((doctor) => {
+                  const isSelected = doctor._id === selectedDoctorId;
+                  return (
+                    <button
+                      key={doctor._id}
+                      type="button"
+                      disabled={!doctor.available}
+                      onClick={() => handleDoctorSelect(doctor)}
+                      className={`doctor-option ${isSelected ? 'doctor-option-selected' : ''} ${
+                        !doctor.available ? 'doctor-option-disabled' : ''
+                      }`}
+                    >
+                      <div className="doctor-option-top">
+                        <span className="doctor-name">{doctor.name}</span>
+                        <span
+                          className={`availability-badge ${
+                            doctor.available ? 'availability-yes' : 'availability-no'
+                          }`}
+                        >
+                          {doctor.available ? 'Available' : 'Unavailable'}
+                        </span>
+                      </div>
+                      <div className="doctor-option-meta">
+                        <span>{doctor.specialization}</span>
+                        <strong>₹{doctor.consultationFee}</strong>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="form-row">
@@ -198,9 +274,13 @@ export default function BookAppointmentPage() {
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary btn-full">
+          <button
+            type="submit"
+            className="btn btn-primary btn-full"
+            disabled={submitting || loadingDoctors}
+          >
             <CalendarCheck size={18} aria-hidden="true" />
-            <span>Book Appointment</span>
+            <span>{submitting ? 'Booking Appointment…' : 'Book Appointment'}</span>
           </button>
         </form>
 
@@ -212,12 +292,12 @@ export default function BookAppointmentPage() {
               <dd>{selectedDoctor ? selectedDoctor.name : 'None'}</dd>
             </div>
             <div className="summary-row">
-              <dt>Specialty</dt>
-              <dd>{selectedDoctor ? selectedDoctor.specialty : '-'}</dd>
+              <dt>Specialization</dt>
+              <dd>{selectedDoctor ? selectedDoctor.specialization : '-'}</dd>
             </div>
             <div className="summary-row">
               <dt>Base Consultation Fee</dt>
-              <dd>{selectedDoctor ? `₹${selectedDoctor.fee}` : '-'}</dd>
+              <dd>{selectedDoctor ? `₹${selectedDoctor.consultationFee}` : '-'}</dd>
             </div>
             <div className="summary-row">
               <dt>Visit Type</dt>

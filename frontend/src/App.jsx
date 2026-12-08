@@ -1,10 +1,12 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import NavBar from './components/NavBar';
 import ProtectedRoute from './components/ProtectedRoute';
 import BookAppointmentPage from './pages/BookAppointmentPage';
-import DoctorPanel from './pages/DoctorPanel';
 import LoginPage from './pages/LoginPage';
 import MyAppointmentsPage from './pages/MyAppointmentsPage';
+
+const DoctorPanel = lazy(() => import('./pages/DoctorPanel'));
 
 function App() {
   return (
@@ -17,7 +19,7 @@ function App() {
             <Route
               path="/book"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute allowedRoles={['patient']}>
                   <BookAppointmentPage />
                 </ProtectedRoute>
               }
@@ -25,7 +27,7 @@ function App() {
             <Route
               path="/my-appointments"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute allowedRoles={['patient']}>
                   <MyAppointmentsPage />
                 </ProtectedRoute>
               }
@@ -34,7 +36,17 @@ function App() {
               path="/doctor"
               element={
                 <ProtectedRoute allowedRoles={['doctor']}>
-                  <DoctorPanel />
+                  <Suspense
+                    fallback={
+                      <main className="page-container">
+                        <div className="card loading-state" role="status">
+                          Loading doctor tools…
+                        </div>
+                      </main>
+                    }
+                  >
+                    <DoctorPanel />
+                  </Suspense>
                 </ProtectedRoute>
               }
             />
